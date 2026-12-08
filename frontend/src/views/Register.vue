@@ -3,22 +3,22 @@
         <div class="register-box">
             <h1 style="font-size: 24px; margin-bottom: 30px">欢迎注册实验室预约系统</h1>
 
-            <el-form :model="form" label-width="auto" style="max-width: 600px">
-                <el-form-item>
+            <el-form ref="formRef" :rules="rules" :model="form" label-width="0px" style="width: 100%">
+                <el-form-item prop="username">
                     <el-input size="large" v-model="form.username" placeholder="请输入账号" :prefix-icon="User" />
                 </el-form-item>
-                <el-form-item>
+                <el-form-item prop="password">
                     <el-input type="password" size="large" v-model="form.password" placeholder="请输入密码"
                         :prefix-icon="Lock" show-password />
                 </el-form-item>
-                <el-form-item>
+                <el-form-item prop="confirmPassword">
                     <el-input type="password" size="large" v-model="form.confirmPassword" placeholder="请确认密码"
                         :prefix-icon="Lock" show-password />
                 </el-form-item>
                 <div>
-                    <el-button size="large" type="primary" style="width: 100%">注 册</el-button>
+                    <el-button size="large" type="primary" style="width: 100%" :loading="loadingValue" @click="register">注 册</el-button>
                     <div style="text-align: right; margin-top: 20px">
-                        已有账号？请 <a style="color: var(--el-color-primary)" href="/login">登录</a>
+                        已有账号？请 <router-link style="color: var(--el-color-primary)" to="/login">登录</router-link>
                     </div>
                 </div>
             </el-form>
@@ -27,15 +27,60 @@
 </template>
 
 <script setup>
-import { reactive } from 'vue'
+import { reactive,ref } from 'vue'
 import { User, Lock } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
+import { registerApi } from '@/api/auth'
+import router from '@/router'
 
 const form = reactive({
     username: '',
     password: '',
     confirmPassword: ''
 })
+
+const loadingValue = ref(false)
+
+const formRef = ref()
+
+const rules = {
+    username: [{ required: true, message: '请输入账号', trigger: 'blur' }, ],
+    password: [{ required: true, message: '请输入密码', trigger: 'blur' }, ],
+    confirmPassword: [
+        { required: true, message: '请确认密码', trigger: 'blur' },
+        {
+            validator: (rule, value, callback) => {
+                if (value !== form.password) {
+                    callback(new Error('两次输入的密码不一致'))
+                } else {
+                    callback()
+                }
+            },
+            trigger: 'blur'
+        }
+    ]
+}
+
+const register = async () => {
+    const valid = await formRef.value.validate().catch(() => false)
+    if (!valid) {
+        return
+    }
+    loadingValue.value = true
+    try {
+        const response = await registerApi(form)
+        if (response.code === 200) {
+            ElMessage.success('注册成功')
+            await router.push('/login')
+        }
+    } catch {
+        // 请求拦截器已显示错误提示。
+    } finally {
+        loadingValue.value = false
+    }
+}
+
+
 </script>
 
 <style scoped>

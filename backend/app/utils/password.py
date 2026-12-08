@@ -10,3 +10,10 @@ def hash_password(password: str) -> str:
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     """验证密码是否匹配"""
     return bcrypt.checkpw(plain_password.encode('utf-8'), hashed_password.encode('utf-8'))
+
+# if __name__ == "__main__":
+#     # 测试哈希和验证功能
+#     password = "123"
+#     hashed = hash_password(password)
+#     print(f"原始密码: {password}")
+#     print(f"哈希后的密码: {hashed}")

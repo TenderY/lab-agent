@@ -4,11 +4,11 @@
             <h1 style="font-size: 28px">实验室预约系统</h1>
             <div style="margin-top: 5px; margin-bottom: 30px">基于Agent智能预约系统</div>
 
-            <el-form :model="form" label-width="auto" style="max-width: 600px">
-                <el-form-item>
+            <el-form ref="formRef" :rules="rules" :model="form" label-width="0px" style="width: 100%">
+                <el-form-item prop="username">
                     <el-input size="large" v-model="form.username" placeholder="请输入账号" :prefix-icon="User" />
                 </el-form-item>
-                <el-form-item>
+                <el-form-item prop="password">
                     <el-input type="password" size="large" v-model="form.password" placeholder="请输入密码"
                         :prefix-icon="Lock" show-password />
                 </el-form-item>
@@ -16,7 +16,7 @@
                     <el-button size="large" type="primary" style="width: 100%" @click="login" :loading="loadingValue">登
                         录</el-button>
                     <div style="text-align: right; margin-top: 20px">
-                        还没有账号？请 <a style="color: var(--el-color-primary)" href="/register">注册</a>
+                        还没有账号？请 <router-link style="color: var(--el-color-primary)" to="/register">注册</router-link>
                     </div>
                 </div>
             </el-form>
@@ -29,36 +29,47 @@ import { reactive, ref } from 'vue'
 import { User, Lock } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import router from '@/router'
+import { loginApi } from '@/api/auth'
+import { useUser } from '@/utils/user'
+ 
+const { saveLoginData } = useUser()
+
+const formRef = ref()
 
 const form = reactive({
     username: '',
     password: ''
 })
 
+const rules = {
+    username: [{ required: true, message: '请输入账号', trigger: 'blur' }, ],
+    password: [{ required: true, message: '请输入密码', trigger: 'blur' }, ]
+}
+
 const loadingValue = ref(false)
 
 const login = async () => {
+    const valid = await formRef.value.validate().catch(() => false)
+    if (!valid) {
+        return
+    }
+
     loadingValue.value = true
     try {
-        const response = await fetch('/api/user/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(form)
-        })
-
-        const result = await response.json()
-        if (!response.ok) {
-            throw new Error(result.detail || '登录失败')
+        const response = await loginApi(form)
+        if (response.code === 200) {
+            saveLoginData(response.data)
+            ElMessage.success('登录成功')
+            await router.push('/manager/home')
         }
-
-        ElMessage.success(result.message || '登录成功')
-        router.push('/manager/home')
-    } catch (error) {
-        ElMessage.error(error.message || '登录失败')
+    } catch {
+        // 请求拦截器已显示错误提示。
     } finally {
         loadingValue.value = false
     }
 }
+
+
 </script>
 
 <style scoped>

@@ -1,6 +1,11 @@
+from typing import TYPE_CHECKING
+
 from app.database import Base
 from sqlalchemy import Integer, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+if TYPE_CHECKING:
+    from app.models.reservation import Reservation
 
 
 class User(Base):
@@ -16,5 +21,9 @@ class User(Base):
     mobile: Mapped[str | None] = mapped_column(String(50), comment="手机号")
     avatar: Mapped[str | None] = mapped_column(String(255), comment="头像")
     status: Mapped[int] = mapped_column(Integer, default=1, comment="状态 0-禁用 1-启用")
+
+    reservations: Mapped[list["Reservation"]] = relationship(
+        "Reservation", back_populates="user", cascade="all, delete-orphan"
+    )
 
 
