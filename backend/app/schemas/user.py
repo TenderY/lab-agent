@@ -6,11 +6,14 @@ class PasswordUpdateRequest(BaseModel):
     new_password: str
 
 
-class UserUpdateRequest(BaseModel):
+class UserProfileUpdateRequest(BaseModel):
     realname: str | None = None
     email: str | None = None
     mobile: str | None = None
     avatar: str | None = None
+
+
+class UserUpdateRequest(UserProfileUpdateRequest):
     role: str | None = None
     status: int | None = None
 

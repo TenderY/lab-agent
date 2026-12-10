@@ -56,7 +56,7 @@
                 <el-table-column label="操作" width="110" fixed="right">
                     <template #default="{ row }">
                         <el-button
-                            v-if="row.status === 0 || row.status === 1"
+                            v-if="(row.status === 0 || row.status === 1) && !hasEnded(row)"
                             link
                             type="danger"
                             @click="confirmCancel(row)"
@@ -146,6 +146,11 @@ const resetSearch = () => {
 const handleSizeChange = () => {
     page.value = 1
     loadReservations()
+}
+
+const hasEnded = (reservation) => {
+    const endTime = new Date(`${reservation.date}T${reservation.end_time}:00`)
+    return !Number.isNaN(endTime.getTime()) && endTime <= new Date()
 }
 
 const confirmCancel = async (reservation) => {

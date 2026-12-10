@@ -1,9 +1,11 @@
 
 from app.models.user import User
+from app.models.reservation import Reservation
 from app.schemas.user import (
     PasswordUpdateRequest,
     UserCreateRequest,
     UserListResponse,
+    UserProfileUpdateRequest,
     UserResponse,
     UserUpdateRequest,
 )
@@ -20,9 +22,12 @@ def get_user_info(user:User) -> UserResponse:
     """获取用户信息"""
     return UserResponse.model_validate(user)
 
-def update_user_info(db:Session,user:User,data:UserUpdateRequest):
+def update_user_info(db:Session,user:User,data:UserProfileUpdateRequest):
     """更新用户信息"""
-    user_dict = data.model_dump(exclude_none=True)
+    user_dict = data.model_dump(
+        exclude_none=True,
+        include={"realname", "email", "mobile", "avatar"},
+    )
     for field,value in user_dict.items():
         setattr(user,field,value)
     db.commit()
@@ -63,15 +68,18 @@ def get_user_by_username(db:Session,username:str) -> User:
         raise CustomException(message="用户不存在")
     return user
 
-def get_user_list(db:Session,page:int=0,page_size:int=10,username:str |None = None) -> UserListResponse:
+def get_user_list(db:Session,page:int=1,page_size:int=10,username:str |None = None) -> UserListResponse:
     """获取用户列表"""
     skip = (page - 1) * page_size
-    query = db.query(User)
+    query = db.query(User).filter(User.role != "admin")
     if username:
         query = query.filter(User.username.like(f"%{username}%"))
     total = query.count()
     users = query.order_by(User.id.desc()).offset(skip).limit(page_size).all()
-    return UserListResponse(total=total,users=[UserResponse.model_validate(user) for user in users if user.role != "admin"])
+    return UserListResponse(
+        total=total,
+        users=[UserResponse.model_validate(user) for user in users],
+    )
 
 def create_user(db:Session,data:UserCreateRequest) -> UserResponse:
     """创建用户"""
@@ -107,7 +115,7 @@ def delete_user(db:Session,user_id:int,current_user:User):
     if user_id == current_user.id:
         raise CustomException(message="不能删除当前登录用户")
     user = get_user_by_id(db,user_id)
-    if not user:
-        raise CustomException(message="用户不存在")
+    if db.query(Reservation.id).filter(Reservation.user_id == user_id).first():
+        raise CustomException(message="该用户存在预约记录，无法删除")
     db.delete(user)
     db.commit()

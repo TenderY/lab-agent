@@ -1,7 +1,12 @@
 from fastapi import APIRouter, Depends
 
 from app.common.response import StandardResponse
-from app.schemas.user import PasswordUpdateRequest, UserCreateRequest, UserUpdateRequest
+from app.schemas.user import (
+    PasswordUpdateRequest,
+    UserCreateRequest,
+    UserProfileUpdateRequest,
+    UserUpdateRequest,
+)
 from sqlalchemy.orm import Session
 from app.dependencies.auth import get_current_admin, get_current_user
 from app.models.user import User
@@ -19,7 +24,7 @@ def get_user_info(user: User = Depends(get_current_user)):
     )
 
 @router.put("/me")
-def update_user_info(data:UserUpdateRequest,
+def update_user_info(data:UserProfileUpdateRequest,
                      current_user:User=Depends(get_current_user),
                      db: Session = Depends(get_db)
                      ):

@@ -26,18 +26,9 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 MAX_UPLOAD_SIZE = 100 * 1024 * 1024  # 100MB
 
 ALLOWED_FILE_EXTENSIONS = {
-    ".jpg", 
-    ".jpeg", 
-    ".png", 
-    ".gif", 
-    ".bmp", 
-    ".pdf", 
-    ".doc", 
-    ".docx", 
-    ".xls", 
-    ".xlsx", 
-    ".ppt", 
-    ".pptx", 
-    ".txt",
-    ".zip",
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".gif",
+    ".bmp",
 }

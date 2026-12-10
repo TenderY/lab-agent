@@ -1,4 +1,5 @@
 from app.models.lab import Lab
+from app.models.reservation import Reservation
 from app.schemas.lab import (
     LabCreateRequest,
     LabListResponse,
@@ -76,6 +77,8 @@ def update_lab(db: Session, lab_id: int, data: LabUpdateRequest) -> LabResponse:
 def delete_lab(db: Session, lab_id: int):
     """删除实验室"""
     lab = get_lab_by_id(db, lab_id)
+    if db.query(Reservation.id).filter(Reservation.lab_id == lab_id).first():
+        raise CustomException(message="该实验室存在预约记录，无法删除；可将实验室停用")
     try:
         db.delete(lab)
         db.commit()

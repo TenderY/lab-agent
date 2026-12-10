@@ -19,7 +19,8 @@
                 <div 
                     v-for="(msg,index) in messages" :key="index" 
                     :style="{display:'flex',
-                        justifyContent:msg.role === 'user' ? 'flex-end' : 'flex-start',
+                        flexDirection:'column',
+                        alignItems:msg.role === 'user' ? 'flex-end' : 'flex-start',
                         marginBottom:'12px'
                 }">
 
@@ -34,7 +35,19 @@
                     }"
                     v-html="formatMessage(msg.content)">
                     </div>
-
+                    <div v-if="msg.status || msg.steps?.length" class="message-process">
+                        <span v-if="msg.status">{{ msg.status }}</span>
+                        <span
+                            v-for="(step, stepIndex) in msg.steps"
+                            :key="stepIndex"
+                            :class="{
+                                'process-step-done': step.done,
+                                'process-step-error': step.error
+                            }"
+                        >
+                            {{ step.label }}{{ step.done ? '：完成' : step.error ? '：未完成' : '…' }}
+                        </span>
+                    </div>
                 </div>
             </div>
 
@@ -58,8 +71,8 @@
 </template>
 <script setup>
 
-import { ref, nextTick } from 'vue';
-import { chatApi } from '@/api/ai';
+import { ref, reactive, nextTick } from 'vue';
+import { streamChatApi } from '@/api/ai';
 import { marked } from 'marked';
 import DOMpurify from 'dompurify';
 
@@ -91,6 +104,13 @@ const sendMessage = async () => {
 
     // 添加用户消息
     messages.value.push({ role: 'user', content: userInput.value });
+    const requestMessages = messages.value.map(({ role, content, reservation_confirmation_token }) => ({
+        role,
+        content,
+        ...(reservation_confirmation_token ? { reservation_confirmation_token } : {}),
+    }));
+    const assistantMessage = reactive({ role: 'assistant', content: '', steps: [] });
+    messages.value.push(assistantMessage);
 
     // 清空输入框
     userInput.value = '';
@@ -99,14 +119,33 @@ const sendMessage = async () => {
 
     // 发送请求到后端
     try {
-        const response = await chatApi({messages: messages.value});
-        if(response.code === 200){
-            messages.value.push(response.data);
-            await scrollToBottom();
-        }
+        await streamChatApi({ messages: requestMessages }, (event) => {
+            if (event.type === 'status') {
+                assistantMessage.status = event.message;
+            } else if (event.type === 'tool_start') {
+                assistantMessage.steps.push({ name: event.name, label: event.label, done: false });
+            } else if (event.type === 'tool_end') {
+                const step = [...assistantMessage.steps].reverse().find(
+                    (item) => item.name === event.name && !item.done
+                );
+                if (step) step.done = true;
+            } else if (event.type === 'token') {
+                assistantMessage.content += event.content;
+            } else if (event.type === 'done') {
+                Object.assign(assistantMessage, event.message);
+                assistantMessage.status = '';
+            }
+            scrollToBottom();
+        });
     } catch (error) {
         console.error('发送消息失败:', error);
-        messages.value.push({ role: 'assistant', content: '抱歉，消息发送失败，请稍后再试。' });
+        assistantMessage.status = '';
+        assistantMessage.steps.forEach((step) => {
+            if (!step.done) step.error = true;
+        });
+        assistantMessage.content = assistantMessage.content
+            ? `${assistantMessage.content}\n\n${error.message}`
+            : `抱歉，${error.message || '消息发送失败，请稍后再试。'}`;
         await scrollToBottom();
     }finally {
         loading.value = false;
@@ -127,5 +166,21 @@ const formatMessage = (text) => {
 </script>
 
 <style>
+.message-process {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: -6px 0 12px 8px;
+    color: #909399;
+    font-size: 13px;
+}
+
+.process-step-done {
+    color: #67c23a;
+}
+
+.process-step-error {
+    color: #f56c6c;
+}
 
 </style>

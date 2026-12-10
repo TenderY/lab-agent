@@ -104,6 +104,53 @@ def _find_conflict(
     return query.first()
 
 
+def validate_lab_opening_hours(
+    lab: Lab, data: ReservationCreateRequest
+) -> None:
+    if lab.open_time and lab.close_time and (
+        data.start_time < lab.open_time or data.end_time > lab.close_time
+    ):
+        raise CustomException(
+            message=f"预约时间需在实验室开放时间 {lab.open_time}-{lab.close_time} 内"
+        )
+
+
+def validate_reservation_time(data: ReservationCreateRequest) -> None:
+    try:
+        reserve_date = datetime.strptime(data.date, "%Y-%m-%d").date()
+    except ValueError as exc:
+        raise CustomException(message="预约日期格式不正确") from exc
+    if reserve_date < date_type.today():
+        raise CustomException(message="不能预约过去的日期")
+
+    try:
+        start_time = datetime.strptime(data.start_time, "%H:%M").time()
+        end_time = datetime.strptime(data.end_time, "%H:%M").time()
+    except ValueError as exc:
+        raise CustomException(message="预约时间格式不正确") from exc
+    if end_time <= start_time:
+        raise CustomException(message="结束时间必须晚于开始时间")
+
+    now = datetime.now()
+    if reserve_date == now.date() and datetime.combine(reserve_date, start_time) <= now:
+        raise CustomException(message="不能预约当前时间之前的时段")
+
+
+def validate_reservation_conflict(
+    db: Session, data: ReservationCreateRequest
+) -> None:
+    conflict = _find_conflict(
+        db,
+        data.lab_id,
+        data.equipment_id,
+        data.date,
+        data.start_time,
+        data.end_time,
+    )
+    if conflict:
+        raise CustomException(message="该时间段已被预约，请选择其他时间")
+
+
 def get_occupied_slots(
     db: Session, reserve_date: str, lab_ids: list[int] | None = None
 ) -> OccupiedSlotsResponse:
@@ -139,34 +186,14 @@ def create_reservation(
 ) -> ReservationResponse:
     """学生创建预约"""
     cancel_expired_pending_reservations(db)
-    try:
-        reserve_date = datetime.strptime(data.date, "%Y-%m-%d").date()
-    except ValueError as exc:
-        raise CustomException(message="预约日期格式不正确") from exc
-    if reserve_date < date_type.today():
-        raise CustomException(message="不能预约过去的日期")
-    try:
-        start_time = datetime.strptime(data.start_time, "%H:%M").time()
-        end_time = datetime.strptime(data.end_time, "%H:%M").time()
-    except ValueError as exc:
-        raise CustomException(message="预约时间格式不正确") from exc
-    if end_time <= start_time:
-        raise CustomException(message="结束时间必须晚于开始时间")
-    now = datetime.now()
-    if reserve_date == now.date() and datetime.combine(reserve_date, start_time) <= now:
-        raise CustomException(message="不能预约当前时间之前的时段")
+    validate_reservation_time(data)
 
     lab = db.query(Lab).filter(Lab.id == data.lab_id).first()
     if not lab:
         raise CustomException(message="实验室不存在")
     if lab.status != 1:
         raise CustomException(message="该实验室已停用，无法预约")
-    if lab.open_time and lab.close_time and (
-        data.start_time < lab.open_time or data.end_time > lab.close_time
-    ):
-        raise CustomException(
-            message=f"预约时间需在实验室开放时间 {lab.open_time}-{lab.close_time} 内"
-        )
+    validate_lab_opening_hours(lab, data)
 
     if data.equipment_id is not None:
         equipment = db.query(Equipment).filter(Equipment.id == data.equipment_id).first()
@@ -177,16 +204,7 @@ def create_reservation(
         if equipment.status != 1:
             raise CustomException(message="该设备已停用，无法预约")
 
-    conflict = _find_conflict(
-        db,
-        data.lab_id,
-        data.equipment_id,
-        data.date,
-        data.start_time,
-        data.end_time,
-    )
-    if conflict:
-        raise CustomException(message="该时间段已被预约，请选择其他时间")
+    validate_reservation_conflict(db, data)
 
     reservation = Reservation(user_id=user.id, status=STATUS_PENDING, **data.model_dump())
     try:
@@ -310,6 +328,14 @@ def cancel_reservation(
         raise CustomException(message="该预约已取消")
     if reservation.status == STATUS_REJECTED:
         raise CustomException(message="已拒绝的预约无法取消")
+    try:
+        reservation_end = datetime.strptime(
+            f"{reservation.date} {reservation.end_time}", "%Y-%m-%d %H:%M"
+        )
+    except ValueError as exc:
+        raise CustomException(message="预约记录日期或时间格式无效") from exc
+    if reservation_end <= datetime.now():
+        raise CustomException(message="预约时段已结束，不能取消")
 
     reservation.status = STATUS_CANCELLED
     try:

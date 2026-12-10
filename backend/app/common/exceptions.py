@@ -32,7 +32,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
         content=StandardResponse.error(message="数据验证失败", code=422).model_dump()
     )
 
-async def global_exception_handler(request: Request, exc: CustomException):
+async def global_exception_handler(request: Request, exc: Exception):
     # 处理全局异常
     return JSONResponse(
         status_code=500,
